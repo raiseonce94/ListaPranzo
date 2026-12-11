@@ -839,17 +839,18 @@ async function handleWSMessage(data) {
     case 'session_updated':
       if (data.session?.date === today && data.session?.group_id === userGroupId) {
         const prevLockCount = sessionLockCount();
+        const managerActive = document.getElementById('screen-manager').classList.contains('active');
         sessionState = data.session;
         if (sessionState.state === 'ordering') {
-          const autoSent = await autoSubmitFromPreOrder();
-          if (!autoSent) updateScreen();
+          const autoSent = await autoSubmitFromPreOrder(managerActive);
+          if (!autoSent && !managerActive) updateScreen();
           // If lock state changed and user is on ordering screen, update the button
           if (prevLockCount !== sessionLockCount()) {
             const orderScr = document.getElementById('screen-ordering');
             if (orderScr && orderScr.classList.contains('active')) renderOrderingScreen();
           }
         } else {
-          updateScreen();
+          if (!managerActive) updateScreen();
           if (sessionState.state === 'voting') updateTimerDisplay();
         }
         if (document.getElementById('screen-manager').classList.contains('active'))
@@ -942,7 +943,7 @@ async function handleWSMessage(data) {
 }
 
 // ═══ AUTO-SUBMIT FROM PRE-ORDER ════════════════════════════
-async function autoSubmitFromPreOrder() {
+async function autoSubmitFromPreOrder(keepCurrentScreen = false) {
   if (sessionState.state !== 'ordering' || hasOrdered) return false;
   const splitPids = Array.isArray(sessionState.winning_place_ids) && sessionState.winning_place_ids.length > 1
     ? sessionState.winning_place_ids : [];
@@ -972,7 +973,7 @@ async function autoSubmitFromPreOrder() {
     selectedOrderPlaceId = pid;
     currentOrderText = orderText;
     setConfirmText(`✅ Ordine inviato automaticamente dal tuo pre-ordine: "${orderText}"`);
-    showScreen('confirmation');
+    if (!keepCurrentScreen) showScreen('confirmation');
     renderConfirmationOrders();
     return true;
   }
@@ -1906,7 +1907,7 @@ async function mgrConfirmLateRound(round) {
   if (round === sessionLockCount()) {
     const res = await apiFetch(gp(`/session/${today}/lock-orders`), 'PUT', { manager_name: collegeName });
     if (!res) return;
-    sessionState = { ...sessionState, orders_lock_count: sessionLockCount() + 1 };
+    sessionState = { ...sessionState, orders_lock_count: round + 1 };
     renderMgrLockState();
   }
   const roundOrders = allOrders.filter(o => orderLateRound(o) === round);
