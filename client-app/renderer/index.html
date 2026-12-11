@@ -114,6 +114,7 @@
         <span id="hdr-group-vote" class="group-pill"></span>
       </div>
       <div class="header-right">
+        <button class="btn-link btn-edit-menus">📋 Menu</button>
         <button id="btn-asporto-vote" class="btn-link btn-link-asporto">🛵 <span class="hdr-btn-text">Asporto</span></button>
         <button id="btn-manager-vote" class="btn-link btn-manager hidden">⚙️ <span class="hdr-btn-text">Gestisci</span></button>
         <span id="hdr-name-vote" class="hdr-name"></span>
@@ -144,6 +145,24 @@
     </main>
   </div>
 
+  <div id="screen-menus" class="screen">
+    <header>
+      <div class="header-brand"><span class="header-logo">🍽️</span><h1>ListaPranzo</h1></div>
+      <div class="header-right"><button id="btn-back-menus" class="btn-link">← Torna</button></div>
+    </header>
+    <main>
+      <div class="card">
+        <h2>Menu del giorno</h2>
+        <p>Inserisci o aggiorna il menu di un ristorante. Sarà visibile a tutti i gruppi.</p>
+        <label for="client-menu-place">Ristorante</label>
+        <select id="client-menu-place" class="asporto-select"></select>
+        <label for="client-menu-text">Menu (una voce per riga)</label>
+        <textarea id="client-menu-text" rows="8" placeholder="Inserisci il menu del giorno…"></textarea>
+        <button id="btn-save-client-menu" class="btn btn-primary btn-block" style="margin-top:10px">💾 Salva menu</button>
+      </div>
+    </main>
+  </div>
+
   <!-- ── Screen: Ordering ── -->
   <div id="screen-ordering" class="screen">
     <header>
@@ -155,6 +174,7 @@
         <span id="hdr-group-order" class="group-pill"></span>
       </div>
       <div class="header-right">
+        <button class="btn-link btn-edit-menus">📋 Menu</button>
         <button id="btn-asporto-order" class="btn-link btn-link-asporto">🛵 <span class="hdr-btn-text">Asporto</span></button>
         <button id="btn-manager-order" class="btn-link btn-manager hidden">⚙️ <span class="hdr-btn-text">Gestisci</span></button>
         <span id="hdr-name-order" class="hdr-name"></span>
@@ -197,6 +217,7 @@
         <span id="hdr-group-confirm" class="group-pill"></span>
       </div>
       <div class="header-right">
+        <button class="btn-link btn-edit-menus">📋 Menu</button>
         <button id="btn-asporto-confirm" class="btn-link btn-link-asporto">🛵 <span class="hdr-btn-text">Asporto</span></button>
         <button id="btn-manager-confirm" class="btn-link btn-manager hidden">⚙️ <span class="hdr-btn-text">Gestisci</span></button>
         <span id="hdr-name-confirm" class="hdr-name"></span>

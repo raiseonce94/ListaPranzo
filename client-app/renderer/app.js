@@ -37,8 +37,12 @@ let mgrPendingCount   = 0;
 let availableGroups   = [];
 let lateRoundWATexts  = {};
 let restaurantToken   = null;
+let menuPrevScreen   = 'voting';
 
-const today = new Date().toISOString().split('T')[0];
+function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+const today = localDate();
 
 // ── Lock-count helpers (backward compat with legacy orders_locked boolean) ────
 function sessionLockCount() {
@@ -139,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('today-label').textContent =
     new Date().toLocaleDateString('it-IT', { weekday:'long', day:'numeric', month:'long' });
   setInterval(() => {
-    if (new Date().toISOString().split('T')[0] !== today) window.location.reload();
+    if (localDate() !== today) window.location.reload();
   }, 60000);
 
   // Login
@@ -183,6 +187,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Voting
   document.getElementById('btn-submit-vote').addEventListener('click', submitVote);
   document.getElementById('btn-change-vote').addEventListener('click', changeVote);
+  document.querySelectorAll('.btn-edit-menus').forEach(button => button.addEventListener('click', openClientMenus));
+  document.getElementById('btn-back-menus').addEventListener('click', () => showScreen(menuPrevScreen));
+  document.getElementById('client-menu-place').addEventListener('change', loadClientMenuSelection);
+  document.getElementById('btn-save-client-menu').addEventListener('click', saveClientMenu);
 
   // Ordering
   document.getElementById('btn-submit-order').addEventListener('click', submitOrder);
@@ -985,6 +993,37 @@ async function loadPlaces() {
 async function loadMenus() {
   const m = await apiFetch(`/menus/${today}`);
   if (m) menus = m;
+}
+
+async function openClientMenus() {
+  menuPrevScreen = document.querySelector('.screen.active')?.id.replace('screen-', '') || 'voting';
+  const [freshPlaces, freshMenus] = await Promise.all([apiFetch('/places'), apiFetch(`/menus/${today}`)]);
+  if (!freshPlaces || !freshMenus) { showBackendError(); return; }
+  places = freshPlaces;
+  menus = freshMenus;
+  const select = document.getElementById('client-menu-place');
+  select.innerHTML = '<option value="">— Scegli il ristorante —</option>' +
+    places.map(place => `<option value="${place.id}">${esc(place.name)}</option>`).join('');
+  loadClientMenuSelection();
+  showScreen('menus');
+}
+
+function loadClientMenuSelection() {
+  const placeId = Number(document.getElementById('client-menu-place').value);
+  document.getElementById('client-menu-text').value = menus.find(menu => menu.place_id === placeId)?.menu_text || '';
+}
+
+async function saveClientMenu() {
+  const placeId = Number(document.getElementById('client-menu-place').value);
+  if (!placeId) { showToast('Scegli un ristorante.'); return; }
+  const menuText = document.getElementById('client-menu-text').value;
+  const button = document.getElementById('btn-save-client-menu');
+  button.disabled = true;
+  const { data: result, error } = await apiFetchSilent('/menus', 'POST', { place_id: placeId, date: today, menu_text: menuText });
+  button.disabled = false;
+  if (!result) { showToast(`Errore: ${error}`); return; }
+  await loadMenus();
+  showToast('Menu salvato!');
 }
 async function loadVotes() {
   const v = await apiFetch(gp(`/votes/${today}`));

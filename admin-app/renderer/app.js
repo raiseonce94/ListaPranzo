@@ -10,7 +10,8 @@ let places           = [];
 let currentAuditLog = [];
 let adminGroups     = [];        // list of all groups
 let pendingGroupRequests = [];   // pending manager requests
-const today = new Date().toISOString().split('T')[0];
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 // ── Init ─────────────────────────────────────────────────
 
@@ -389,8 +390,8 @@ function onMenusListClick(e) {
 
 async function saveMenu(placeId, date) {
   const menu_text = document.getElementById(`menu-${placeId}`).value;
-  await apiFetch('/menus', 'POST', { place_id: placeId, date, menu_text });
-  showToast('Menu salvato!');
+  const res = await apiFetch('/menus', 'POST', { place_id: placeId, date, menu_text });
+  if (res) showToast('Menu salvato!');
 }
 
 async function clearMenus() {

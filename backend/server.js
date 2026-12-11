@@ -404,7 +404,14 @@ app.get('/api/menus/:date', (req, res) => {
 app.post('/api/menus', (req, res) => {
   const { place_id, date, menu_text } = req.body;
   if (!place_id || !date) return res.status(400).json({ error: 'place_id and date are required' });
-  db.menus.upsert({ place_id: parseInt(place_id, 10), date }, { menu_text: (menu_text || '').trim() });
+  const placeId = Number(place_id);
+  if (!Number.isInteger(placeId) || placeId <= 0 || !db.places.findOne({ id: placeId }))
+    return res.status(400).json({ error: 'Ristorante non trovato' });
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)
+    return res.status(400).json({ error: 'Data non valida' });
+  if (menu_text != null && typeof menu_text !== 'string') return res.status(400).json({ error: 'Menu non valido' });
+  db.menus.upsert({ place_id: placeId, date }, { menu_text: (menu_text || '').trim() });
   broadcast({ type: 'menus_updated', date });
   if ((menu_text || '').trim()) {
     const placeName = db.places.findOne({ id: parseInt(place_id, 10) })?.name || 'Il ristorante';
