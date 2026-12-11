@@ -19,6 +19,7 @@ let sessionState     = { state: 'voting', winning_place_id: null, winning_place_
 let selectedPlaceIds = new Set();
 let hasVoted         = false;
 let hasOrdered       = false;
+let myOrder          = null;
 let currentOrderText = '';
 let selectedOrderPlaceId = null;
 let allOrders        = [];
@@ -52,6 +53,14 @@ function sessionLockCount() {
 function orderLateRound(o) {
   if (typeof o.late_round === 'number') return o.late_round;
   return o.is_late ? 1 : 0;
+}
+
+function setMyOrder(order) {
+  myOrder = order || null;
+  const isLate = !!myOrder && orderLateRound(myOrder) > 0;
+  ['late-order-notice-confirm', 'late-order-notice-manager'].forEach(id => {
+    document.getElementById(id).hidden = !isLate;
+  });
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -523,6 +532,7 @@ function changeName() {
   collegeName = ''; userRole = 'user'; userGroupId = null; userGroupName = '';
   userPlaceId = null; userPlaceName = ''; restaurantToken = null;
   hasVoted = false; hasOrdered = false; selectedPlaceIds = new Set(); allVotes = [];
+  setMyOrder(null);
   document.getElementById('login-name').value     = '';
   document.getElementById('login-password').value = '';
   showSignInForm();
@@ -872,6 +882,7 @@ async function handleWSMessage(data) {
       if (userRole === 'restaurant') { refreshRestaurantOrders(); break; }
       if (data.date === today && data.group_id === userGroupId) {
         allOrders = data.orders || [];
+        setMyOrder(allOrders.find(o => o.colleague_name === collegeName));
         if (hasOrdered) renderConfirmationOrders();
         if (document.getElementById('screen-manager').classList.contains('active'))
           renderMgrOrders();
@@ -969,6 +980,8 @@ async function autoSubmitFromPreOrder(keepCurrentScreen = false) {
     colleague_name: collegeName, place_id: pid, order_text: orderText, date: today
   });
   if (res) {
+    if (res.order) setMyOrder(res.order);
+    else await checkMyOrder();
     hasOrdered = true;
     selectedOrderPlaceId = pid;
     currentOrderText = orderText;
@@ -1056,6 +1069,7 @@ async function checkMyOrder() {
   const orders = await apiFetch(gp(`/orders/${today}`));
   if (!orders) return;
   const mine = orders.find(o => o.colleague_name === collegeName);
+  setMyOrder(mine);
   if (mine) { hasOrdered = true; currentOrderText = mine.order_text; setConfirmText(mine.order_text); selectedOrderPlaceId = mine.place_id || null; }
 }
 
@@ -1287,21 +1301,18 @@ async function submitOrder() {
   const parts     = custom ? [...checked, custom] : checked;
   if (!parts.length) { document.getElementById('order-custom').focus(); return; }
   const orderText = parts.join(', ');
-  const isLate    = sessionLockCount() > 0;
   const res = await apiFetch(gp('/orders'), 'POST', {
     colleague_name: collegeName,
     place_id: selectedOrderPlaceId || sessionState.winning_place_id || null,
     order_text: orderText, date: today
   });
   if (res) {
+    if (res.order) setMyOrder(res.order);
+    else await checkMyOrder();
     hasOrdered = true;
     selectedOrderPlaceId = selectedOrderPlaceId || sessionState.winning_place_id || null;
     currentOrderText = orderText;
-    if (isLate) {
-      setConfirmText(`⏰ Ordine in ritardo aggiunto: "${orderText}"`);
-    } else {
-      setConfirmText(orderText);
-    }
+    setConfirmText(orderText);
     if (orderPrevScreen === 'manager') {
       orderPrevScreen = null;
       showToast('✅ Ordine inviato!');
@@ -1335,6 +1346,7 @@ async function cancelOrder() {
   const myOrder = allOrders.find(o => o.colleague_name === collegeName);
   if (myOrder?.id) await apiFetch(gp(`/orders/${today}/${myOrder.id}`), 'DELETE', { manager_name: collegeName });
   hasOrdered = false; currentOrderText = ''; selectedOrderPlaceId = null;
+  setMyOrder(null);
   orderPrevScreen = null;
   renderOrderingScreen();
   showScreen('ordering');

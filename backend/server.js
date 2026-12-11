@@ -854,7 +854,7 @@ app.post('/api/groups/:gid/orders', (req, res) => {
   const session = db.session.findOne({ date, group_id });
   const lockCount = typeof session?.orders_lock_count === 'number' ? session.orders_lock_count
     : (session?.orders_locked ? 1 : 0);
-  db.orders.upsert(
+  const savedOrder = db.orders.upsert(
     { colleague_name: colleague_name.trim(), date, group_id },
     { place_id: place_id ? parseInt(place_id, 10) : null, order_text: order_text.trim(),
       late_round: lockCount, is_late: lockCount > 0, created_at: new Date().toISOString() }
@@ -878,7 +878,7 @@ app.post('/api/groups/:gid/orders', (req, res) => {
       body:  `${colleague_name.trim()} (${groupName}) — ${order_text.trim()}`
     }).catch(() => {});
   }
-  res.json({ ok: true });
+  res.json({ ok: true, order: savedOrder });
 });
 app.delete('/api/groups/:gid/orders/:date', (req, res) => {
   const group_id = parseInt(req.params.gid, 10);
