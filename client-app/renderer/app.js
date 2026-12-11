@@ -19,6 +19,7 @@ let sessionState     = { state: 'voting', winning_place_id: null, winning_place_
 let selectedPlaceIds = new Set();
 let hasVoted         = false;
 let hasOrdered       = false;
+let myOrder          = null;
 let currentOrderText = '';
 let selectedOrderPlaceId = null;
 let allOrders        = [];
@@ -37,8 +38,12 @@ let mgrPendingCount   = 0;
 let availableGroups   = [];
 let lateRoundWATexts  = {};
 let restaurantToken   = null;
+let menuPrevScreen   = 'voting';
 
-const today = new Date().toISOString().split('T')[0];
+function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+const today = localDate();
 
 // ── Lock-count helpers (backward compat with legacy orders_locked boolean) ────
 function sessionLockCount() {
@@ -48,6 +53,14 @@ function sessionLockCount() {
 function orderLateRound(o) {
   if (typeof o.late_round === 'number') return o.late_round;
   return o.is_late ? 1 : 0;
+}
+
+function setMyOrder(order) {
+  myOrder = order || null;
+  const isLate = !!myOrder && orderLateRound(myOrder) > 0;
+  ['late-order-notice-confirm', 'late-order-notice-manager'].forEach(id => {
+    document.getElementById(id).hidden = !isLate;
+  });
 }
 
 // ── Helpers ───────────────────────────────────────────────
@@ -139,7 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('today-label').textContent =
     new Date().toLocaleDateString('it-IT', { weekday:'long', day:'numeric', month:'long' });
   setInterval(() => {
-    if (new Date().toISOString().split('T')[0] !== today) window.location.reload();
+    if (localDate() !== today) window.location.reload();
   }, 60000);
 
   // Login
@@ -183,6 +196,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Voting
   document.getElementById('btn-submit-vote').addEventListener('click', submitVote);
   document.getElementById('btn-change-vote').addEventListener('click', changeVote);
+  document.querySelectorAll('.btn-edit-menus').forEach(button => button.addEventListener('click', openClientMenus));
+  document.getElementById('btn-back-menus').addEventListener('click', () => showScreen(menuPrevScreen));
+  document.getElementById('client-menu-place').addEventListener('change', loadClientMenuSelection);
+  document.getElementById('btn-save-client-menu').addEventListener('click', saveClientMenu);
 
   // Ordering
   document.getElementById('btn-submit-order').addEventListener('click', submitOrder);
@@ -515,6 +532,7 @@ function changeName() {
   collegeName = ''; userRole = 'user'; userGroupId = null; userGroupName = '';
   userPlaceId = null; userPlaceName = ''; restaurantToken = null;
   hasVoted = false; hasOrdered = false; selectedPlaceIds = new Set(); allVotes = [];
+  setMyOrder(null);
   document.getElementById('login-name').value     = '';
   document.getElementById('login-password').value = '';
   showSignInForm();
@@ -831,17 +849,18 @@ async function handleWSMessage(data) {
     case 'session_updated':
       if (data.session?.date === today && data.session?.group_id === userGroupId) {
         const prevLockCount = sessionLockCount();
+        const managerActive = document.getElementById('screen-manager').classList.contains('active');
         sessionState = data.session;
         if (sessionState.state === 'ordering') {
-          const autoSent = await autoSubmitFromPreOrder();
-          if (!autoSent) updateScreen();
+          const autoSent = await autoSubmitFromPreOrder(managerActive);
+          if (!autoSent && !managerActive) updateScreen();
           // If lock state changed and user is on ordering screen, update the button
           if (prevLockCount !== sessionLockCount()) {
             const orderScr = document.getElementById('screen-ordering');
             if (orderScr && orderScr.classList.contains('active')) renderOrderingScreen();
           }
         } else {
-          updateScreen();
+          if (!managerActive) updateScreen();
           if (sessionState.state === 'voting') updateTimerDisplay();
         }
         if (document.getElementById('screen-manager').classList.contains('active'))
@@ -863,6 +882,7 @@ async function handleWSMessage(data) {
       if (userRole === 'restaurant') { refreshRestaurantOrders(); break; }
       if (data.date === today && data.group_id === userGroupId) {
         allOrders = data.orders || [];
+        setMyOrder(allOrders.find(o => o.colleague_name === collegeName));
         if (hasOrdered) renderConfirmationOrders();
         if (document.getElementById('screen-manager').classList.contains('active'))
           renderMgrOrders();
@@ -934,7 +954,7 @@ async function handleWSMessage(data) {
 }
 
 // ═══ AUTO-SUBMIT FROM PRE-ORDER ════════════════════════════
-async function autoSubmitFromPreOrder() {
+async function autoSubmitFromPreOrder(keepCurrentScreen = false) {
   if (sessionState.state !== 'ordering' || hasOrdered) return false;
   const splitPids = Array.isArray(sessionState.winning_place_ids) && sessionState.winning_place_ids.length > 1
     ? sessionState.winning_place_ids : [];
@@ -960,11 +980,13 @@ async function autoSubmitFromPreOrder() {
     colleague_name: collegeName, place_id: pid, order_text: orderText, date: today
   });
   if (res) {
+    if (res.order) setMyOrder(res.order);
+    else await checkMyOrder();
     hasOrdered = true;
     selectedOrderPlaceId = pid;
     currentOrderText = orderText;
     setConfirmText(`✅ Ordine inviato automaticamente dal tuo pre-ordine: "${orderText}"`);
-    showScreen('confirmation');
+    if (!keepCurrentScreen) showScreen('confirmation');
     renderConfirmationOrders();
     return true;
   }
@@ -985,6 +1007,37 @@ async function loadPlaces() {
 async function loadMenus() {
   const m = await apiFetch(`/menus/${today}`);
   if (m) menus = m;
+}
+
+async function openClientMenus() {
+  menuPrevScreen = document.querySelector('.screen.active')?.id.replace('screen-', '') || 'voting';
+  const [freshPlaces, freshMenus] = await Promise.all([apiFetch('/places'), apiFetch(`/menus/${today}`)]);
+  if (!freshPlaces || !freshMenus) { showBackendError(); return; }
+  places = freshPlaces;
+  menus = freshMenus;
+  const select = document.getElementById('client-menu-place');
+  select.innerHTML = '<option value="">— Scegli il ristorante —</option>' +
+    places.map(place => `<option value="${place.id}">${esc(place.name)}</option>`).join('');
+  loadClientMenuSelection();
+  showScreen('menus');
+}
+
+function loadClientMenuSelection() {
+  const placeId = Number(document.getElementById('client-menu-place').value);
+  document.getElementById('client-menu-text').value = menus.find(menu => menu.place_id === placeId)?.menu_text || '';
+}
+
+async function saveClientMenu() {
+  const placeId = Number(document.getElementById('client-menu-place').value);
+  if (!placeId) { showToast('Scegli un ristorante.'); return; }
+  const menuText = document.getElementById('client-menu-text').value;
+  const button = document.getElementById('btn-save-client-menu');
+  button.disabled = true;
+  const { data: result, error } = await apiFetchSilent('/menus', 'POST', { place_id: placeId, date: today, menu_text: menuText });
+  button.disabled = false;
+  if (!result) { showToast(`Errore: ${error}`); return; }
+  await loadMenus();
+  showToast('Menu salvato!');
 }
 async function loadVotes() {
   const v = await apiFetch(gp(`/votes/${today}`));
@@ -1016,6 +1069,7 @@ async function checkMyOrder() {
   const orders = await apiFetch(gp(`/orders/${today}`));
   if (!orders) return;
   const mine = orders.find(o => o.colleague_name === collegeName);
+  setMyOrder(mine);
   if (mine) { hasOrdered = true; currentOrderText = mine.order_text; setConfirmText(mine.order_text); selectedOrderPlaceId = mine.place_id || null; }
 }
 
@@ -1247,21 +1301,18 @@ async function submitOrder() {
   const parts     = custom ? [...checked, custom] : checked;
   if (!parts.length) { document.getElementById('order-custom').focus(); return; }
   const orderText = parts.join(', ');
-  const isLate    = sessionLockCount() > 0;
   const res = await apiFetch(gp('/orders'), 'POST', {
     colleague_name: collegeName,
     place_id: selectedOrderPlaceId || sessionState.winning_place_id || null,
     order_text: orderText, date: today
   });
   if (res) {
+    if (res.order) setMyOrder(res.order);
+    else await checkMyOrder();
     hasOrdered = true;
     selectedOrderPlaceId = selectedOrderPlaceId || sessionState.winning_place_id || null;
     currentOrderText = orderText;
-    if (isLate) {
-      setConfirmText(`⏰ Ordine in ritardo aggiunto: "${orderText}"`);
-    } else {
-      setConfirmText(orderText);
-    }
+    setConfirmText(orderText);
     if (orderPrevScreen === 'manager') {
       orderPrevScreen = null;
       showToast('✅ Ordine inviato!');
@@ -1295,6 +1346,7 @@ async function cancelOrder() {
   const myOrder = allOrders.find(o => o.colleague_name === collegeName);
   if (myOrder?.id) await apiFetch(gp(`/orders/${today}/${myOrder.id}`), 'DELETE', { manager_name: collegeName });
   hasOrdered = false; currentOrderText = ''; selectedOrderPlaceId = null;
+  setMyOrder(null);
   orderPrevScreen = null;
   renderOrderingScreen();
   showScreen('ordering');
@@ -1867,7 +1919,7 @@ async function mgrConfirmLateRound(round) {
   if (round === sessionLockCount()) {
     const res = await apiFetch(gp(`/session/${today}/lock-orders`), 'PUT', { manager_name: collegeName });
     if (!res) return;
-    sessionState = { ...sessionState, orders_lock_count: sessionLockCount() + 1 };
+    sessionState = { ...sessionState, orders_lock_count: round + 1 };
     renderMgrLockState();
   }
   const roundOrders = allOrders.filter(o => orderLateRound(o) === round);

@@ -155,10 +155,11 @@ npm start
 
 ### Colleague steps
 1. Open the **Client UI** → enter your name → press Continua
-2. Browse the menus → click a restaurant card to select it → press **Vota**
-3. Once the admin closes voting, the ordering screen appears automatically
-4. Type your order → press **Invia Ordine**
-5. Done — the admin will see your order immediately
+2. Use **Menu** to add or update today's menu for an existing restaurant. Menus are shared across all groups.
+3. Browse the menus → click a restaurant card to select it → press **Vota**
+4. Once the admin closes voting, the ordering screen appears automatically
+5. Type your order → press **Invia Ordine**
+6. Done — the admin will see your order immediately
 
 ### Restaurant owner steps
 1. The admin creates a restaurant account in **Admin UI → 🍽️ Ristoratori** tab (link it to a Place)

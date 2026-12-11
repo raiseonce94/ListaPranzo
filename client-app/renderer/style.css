@@ -445,6 +445,16 @@ main::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px }
 }
 .center-box p { color:var(--text-muted); font-size:0.9rem; max-width:270px; margin:0 auto; line-height:1.6 }
 .confirm-card { text-align:center; padding:36px 24px; }
+.late-order-notice {
+  display:flex; align-items:flex-start; gap:16px; margin-bottom:16px;
+  padding:22px 24px; border:2px solid #e88a16; border-radius:var(--r-sm);
+  background:#fff3d6; color:#713e05; box-shadow:0 6px 20px rgba(153,89,10,0.12);
+}
+.late-order-notice[hidden] { display:none }
+.late-order-notice-icon { font-size:2rem; line-height:1 }
+.late-order-notice strong { display:block; font-size:1.2rem; line-height:1.3; margin-bottom:6px }
+.late-order-notice p { font-size:1rem; line-height:1.5; margin:0 }
+.late-order-notice .late-order-notice-warning { margin-top:10px; font-weight:800; color:#a3310b }
 .confirm-orders-title {
   font-size:0.82rem; font-weight:700; text-transform:uppercase;
   letter-spacing:0.06em; color:var(--text-muted); margin-bottom:10px;
